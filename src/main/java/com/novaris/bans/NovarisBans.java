@@ -4,12 +4,15 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
+import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
@@ -17,6 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -27,10 +31,17 @@ public class NovarisBans extends JavaPlugin implements Listener {
     private File dataFile;
     private FileConfiguration data;
     private final String PREFIX = color("&#FF5A5A&lNOVARIS &8| &7");
+    private final List<String> managedCommands = Arrays.asList(
+            "ban", "unban", "banip", "unbanip",
+            "mute", "unmute", "muteip", "unmuteip",
+            "checkban", "checkmute"
+    );
 
     @Override
     public void onEnable() {
+        HandlerList.unregisterAll((org.bukkit.plugin.Plugin) this);
         loadData();
+        registerCommandsSafe();
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("NovarisBans aktif!");
     }
@@ -38,6 +49,47 @@ public class NovarisBans extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         saveData();
+        HandlerList.unregisterAll((org.bukkit.plugin.Plugin) this);
+        unregisterCommandsSafe();
+        data = null;
+        dataFile = null;
+    }
+
+    private void registerCommandsSafe() {
+        for (String name : managedCommands) {
+            PluginCommand cmd = getCommand(name);
+            if (cmd != null) {
+                cmd.setExecutor(this);
+                cmd.setTabCompleter(this);
+            }
+        }
+    }
+
+    private void unregisterCommandsSafe() {
+        try {
+            Field mapField = Bukkit.getServer().getClass().getDeclaredField("commandMap");
+            mapField.setAccessible(true);
+            CommandMap commandMap = (CommandMap) mapField.get(Bukkit.getServer());
+
+            Field knownField = commandMap.getClass().getDeclaredField("knownCommands");
+            knownField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<String, Command> known = (Map<String, Command>) knownField.get(commandMap);
+
+            for (String name : managedCommands) {
+                PluginCommand cmd = getCommand(name);
+                if (cmd != null) {
+                    cmd.setExecutor(null);
+                    cmd.setTabCompleter(null);
+                }
+                known.entrySet().removeIf(entry ->
+                        entry.getKey().equalsIgnoreCase(name)
+                                || entry.getKey().equalsIgnoreCase("novarisbans:" + name)
+                );
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Farkli Paper/CraftBukkit yapisinda sessizce gec
+        }
     }
 
     private void loadData() {
@@ -47,17 +99,18 @@ public class NovarisBans extends JavaPlugin implements Listener {
             try {
                 dataFile.createNewFile();
             } catch (IOException e) {
-                e.printStackTrace();
+                getLogger().warning("data.yml olusturulamadi: " + e.getMessage());
             }
         }
         data = YamlConfiguration.loadConfiguration(dataFile);
     }
 
     private void saveData() {
+        if (data == null || dataFile == null) return;
         try {
             data.save(dataFile);
         } catch (IOException e) {
-            e.printStackTrace();
+            getLogger().warning("data.yml kaydedilemedi: " + e.getMessage());
         }
     }
 
@@ -88,7 +141,7 @@ public class NovarisBans extends JavaPlugin implements Listener {
             return p.getAddress().getAddress().getHostAddress();
         }
         OfflinePlayer op = Bukkit.getOfflinePlayer(name);
-        return data.getString("ips." + op.getUniqueId(), null);
+        return data != null ? data.getString("ips." + op.getUniqueId(), null) : null;
     }
 
     private long parseDuration(String input) {
@@ -138,7 +191,7 @@ public class NovarisBans extends JavaPlugin implements Listener {
     }
 
     private boolean isExpired(String path) {
-        if (!data.contains(path)) return true;
+        if (data == null || !data.contains(path)) return true;
         long end = data.getLong(path + ".end", -1);
         if (end != -1 && System.currentTimeMillis() >= end) {
             data.set(path, null);
@@ -150,6 +203,7 @@ public class NovarisBans extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (data == null) return;
         String ip = event.getAddress().getHostAddress();
         UUID uuid = event.getUniqueId();
         data.set("ips." + uuid, ip);
@@ -178,6 +232,7 @@ public class NovarisBans extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncPlayerChatEvent event) {
+        if (data == null) return;
         Player p = event.getPlayer();
         String mutePath = "mutes." + p.getUniqueId();
         String ip = p.getAddress() != null ? p.getAddress().getAddress().getHostAddress() : null;
@@ -214,6 +269,21 @@ public class NovarisBans extends JavaPlugin implements Listener {
     private String joinReason(String[] args, int start) {
         if (args.length <= start) return "Belirtilmedi";
         return String.join(" ", Arrays.copyOfRange(args, start, args.length));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(Locale.ROOT);
+            List<String> names = new ArrayList<>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                    names.add(p.getName());
+                }
+            }
+            return names;
+        }
+        return Collections.emptyList();
     }
 
     @Override
