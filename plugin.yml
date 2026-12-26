@@ -1,0 +1,38 @@
+name: NovarisBans
+version: 1.0.0
+main: com.novaris.bans.NovarisBans
+api-version: '1.21'
+author: FALCONR7
+description: Sade ve hizli ban/mute/ip-ceza eklentisi.
+
+commands:
+  ban:
+    description: Oyuncuyu yasaklar.
+    permission: novarisbans.ban
+  unban:
+    description: Oyuncunun yasagini kaldirir.
+    permission: novarisbans.unban
+  banip:
+    description: IP adresini yasaklar.
+    permission: novarisbans.banip
+  unbanip:
+    description: IP yasagini kaldirir.
+    permission: novarisbans.unbanip
+  mute:
+    description: Oyuncuyu susturur.
+    permission: novarisbans.mute
+  unmute:
+    description: Oyuncunun susturmasini kaldirir.
+    permission: novarisbans.unmute
+  muteip:
+    description: IP adresini susturur.
+    permission: novarisbans.muteip
+  unmuteip:
+    description: IP susturmasini kaldirir.
+    permission: novarisbans.unmuteip
+  checkban:
+    description: Ban ve IP-ban durumunu kontrol eder.
+    permission: novarisbans.checkban
+  checkmute:
+    description: Mute ve IP-mute durumunu kontrol eder.
+    permission: novarisbans.checkmute
