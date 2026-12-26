@@ -36,3 +36,15 @@ commands:
   checkmute:
     description: Mute ve IP-mute durumunu kontrol eder.
     permission: novarisbans.checkmute
+
+permissions:
+  novarisbans.ban: { default: op }
+  novarisbans.unban: { default: op }
+  novarisbans.banip: { default: op }
+  novarisbans.unbanip: { default: op }
+  novarisbans.mute: { default: op }
+  novarisbans.unmute: { default: op }
+  novarisbans.muteip: { default: op }
+  novarisbans.unmuteip: { default: op }
+  novarisbans.checkban: { default: op }
+  novarisbans.checkmute: { default: op }
